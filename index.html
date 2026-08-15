@@ -1,0 +1,212 @@
+
+/
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Index · HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Job Application Agent</title>
+<style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; color: #1a1a1a; }
+    h1 { margin-bottom: 4px; }
+    .sub { color: #666; margin-top: 0; font-size: 14px; }
+    textarea { width: 100%; height: 160px; font-family: inherit; font-size: 14px; padding: 10px; box-sizing: border-box; }
+    button { padding: 8px 16px; margin-right: 8px; margin-top: 8px; cursor: pointer; font-size: 14px; border-radius: 4px; border: 1px solid #ccc; background: #fff; }
+    button.primary { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+    button.approve { background: #157347; color: #fff; border-color: #157347; }
+    button.reject { background: #b02a37; color: #fff; border-color: #b02a37; }
+    .app-card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+    .app-card h3 { margin-top: 0; margin-bottom: 4px; }
+    .meta { color: #666; font-size: 13px; margin-bottom: 12px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; }
+    .badge-approved { background: #d1e7dd; color: #0a3622; }
+    .badge-rejected { background: #f8d7da; color: #58151c; }
+    .badge-pending { background: #e2e3e5; color: #41464b; }
+    details { margin-bottom: 8px; }
+    summary { cursor: pointer; font-weight: bold; padding: 6px 0; }
+    pre { white-space: pre-wrap; background: #f7f7f7; padding: 12px; border-radius: 4px; font-family: inherit; font-size: 13px; line-height: 1.5; }
+    hr { margin: 32px 0; border: none; border-top: 1px solid #ddd; }
+    .score { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 13px; font-weight: bold; margin-left: 8px; }
+    .score-high { background: #d1e7dd; color: #0a3622; }
+    .score-mid { background: #fff3cd; color: #664d03; }
+    .score-low { background: #f8d7da; color: #58151c; }
+    .bar { height: 6px; background: #eee; border-radius: 3px; margin: 8px 0 12px 0; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 3px; } 
+</style>
+</head>
+<body>
+ 
+<h1>Job Application Agent</h1>
+<p class="sub">Reviews generated applications before anything is sent.</p>
+ 
+<h2>Manual submission</h2>
+<textarea id="job-description-input" placeholder="Paste a job description here..."></textarea><br>
+<button class="primary" onclick="submitApplication()">Generate Application</button>
+<span id="loading" style="display:none; margin-left:10px; color:#666;">Generating… this takes ~30s</span>
+ 
+<div id="manual-result"></div>
+ 
+<hr>
+ 
+<h2>Applications</h2>
+<button onclick="loadApplications()">Refresh</button>
+<div id="applications-list">Loading...</div>
+ 
+<script>
+const API_BASE = "http://127.0.0.1:8000";
+ 
+async function submitApplication() {
+    const jobDescription = document.getElementById("job-description-input").value.trim();
+    if (!jobDescription) { alert("Paste a job description first."); return; }
+ 
+    document.getElementById("loading").style.display = "inline";
+    document.getElementById("manual-result").innerHTML = "";
+ 
+    try {
+        const response = await fetch(`${API_BASE}/apply`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ job_description: jobDescription })
+        });
+ 
+        if (!response.ok) throw new Error("Server returned " + response.status);
+ 
+        const data = await response.json();
+        document.getElementById("job-description-input").value = "";
+        await loadApplications();
+        document.getElementById("manual-result").innerHTML =
+            `<p style="color:#157347;"><strong>Generated:</strong> ${data.result.job_title} — ${data.result.company}. See the list below.</p>`;
+    } catch (err) {
+        document.getElementById("manual-result").innerHTML =
+            `<p style="color:#b02a37;"><strong>Failed:</strong> ${err.message}. Check the uvicorn terminal.</p>`;
+    } finally {
+        document.getElementById("loading").style.display = "none";
+    }
+}
+ 
+async function approveApp(id, approved) {
+    try {
+        const response = await fetch(`${API_BASE}/approve`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: id, approved: approved })
+        });
+ 
+        const data = await response.json();
+ 
+        if (data.status === "approved") {
+            let msg = "Approved.\n\nPDFs saved to C:\\dev\\job-agent\\output\\ :\n";
+            msg += "  " + data.cv_pdf + "\n  " + data.cover_letter_pdf;
+            if (data.apply_url) {
+                msg += "\n\nOpening the job page in a new tab.";
+                window.open(data.apply_url, "_blank");
+            } else {
+                msg += "\n\nNo application URL found in the source email.";
+            }
+            alert(msg);
+        } else {
+            alert("Status: " + data.status);
+        }
+ 
+        await loadApplications();
+    } catch (err) {
+        alert("Request failed: " + err.message);
+    }
+}
+ 
+function badge(status) {
+    if (status === "approved") return '<span class="badge badge-approved">Approved</span>';
+    if (status === "rejected") return '<span class="badge badge-rejected">Rejected</span>';
+    return '<span class="badge badge-pending">Pending review</span>';
+}
+
+function scoreHtml(score) {
+    if (score === undefined || score === null) return "";
+    let cls = "score-low", color = "#b02a37";
+    if (score >= 70) { cls = "score-high"; color = "#157347"; }
+    else if (score >= 40) { cls = "score-mid"; color = "#997404"; }
+    return `<span class="score ${cls}">${score}% match</span>
+            <div class="bar"><div class="bar-fill" style="width:${score}%; background:${color};"></div></div>`;
+}
+ 
+function esc(s) {
+    return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+ 
+async function loadApplications() {
+    const container = document.getElementById("applications-list");
+    container.innerHTML = "Loading...";
+ 
+    try {
+        const response = await fetch(`${API_BASE}/applications`);
+        const applications = await response.json();
+        const entries = Object.entries(applications);
+ 
+        if (entries.length === 0) {
+            container.innerHTML = "<p>No applications yet.</p>";
+            return;
+        }
+ 
+        container.innerHTML = "";
+ 
+        for (const [id, app] of entries.reverse()) {
+            const status = app.status || "pending";
+            const div = document.createElement("div");
+            div.className = "app-card";
+ 
+            let gapsHtml = "";
+            if (app.gaps && app.gaps.length) {
+                gapsHtml = `<p class="meta"><strong>Gaps flagged:</strong> ${esc(app.gaps.join(", "))}</p>`;
+            }
+ 
+            let buttonsHtml = "";
+            if (status === "pending") {
+                buttonsHtml = `
+                    <button class="approve" onclick="approveApp('${id}', true)">Approve</button>
+                    <button class="reject" onclick="approveApp('${id}', false)">Reject</button>`;
+            } else if (status === "approved" && app.apply_url) {
+                buttonsHtml = `<button onclick="window.open('${app.apply_url}','_blank')">Open job page</button>`;
+            }
+ 
+            div.innerHTML = `
+                <h3>${esc(app.job_title)} — ${esc(app.company)}</h3>
+                <p class="meta">${badge(status)} ${scoreHtml(app.match_score)}</p>
+                ${gapsHtml}
+                <details><summary>Tailored CV</summary><pre>${esc(app.tailored_cv)}</pre></details>
+                <details><summary>Cover letter</summary><pre>${esc(app.cover_letter)}</pre></details>
+                ${buttonsHtml}
+            `;
+            container.appendChild(div);
+        }
+    } catch (err) {
+        container.innerHTML = `<p style="color:#b02a37;">Could not load applications: ${err.message}. Is uvicorn running?</p>`;
+    }
+}
+ 
+window.onload = loadApplications;
+</script>
+ 
+</body>
+</html>
+ 

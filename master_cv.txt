@@ -1,0 +1,103 @@
+ENZIWE DLAMINI
+Cape Town, Western Cape, South Africa
+Email: dlaminienziwe9@gmail.com | Phone: 0834837183
+GitHub: github.com/enziwe05 | LinkedIn: linkedin.com/in/enziwe-dlamini
+
+SUMMARY
+Information Systems student and self-taught AI engineer building
+production LLM systems in Python. Experience across RAG pipelines,
+tool-calling agents, REST APIs, and full-stack web systems shipped
+for real clients. Currently seeking AI Engineering / AI Automation
+internship or junior roles.
+
+EDUCATION
+BCom Information Systems, University of the Western Cape
+Jan 2025 – 2028
+
+CERTIFICATIONS
+ISC2 Certified in Cybersecurity (CC) — 2025
+HackerRank SQL (Intermediate) — May 2026
+Anthropic AI Fluency Framework & Foundations — Jun 2026
+
+TECHNICAL SKILLS
+Languages: Python, PHP, SQL, JavaScript, HTML, CSS
+AI / LLM: Anthropic Claude API, prompt engineering, tool calling /
+  function calling, RAG, LangChain, vector databases (Chroma),
+  sentence-transformer embeddings, structured output with Pydantic
+Backend: FastAPI, REST API design, async/await, MySQL
+Automation: n8n, workflow automation
+Tools: Git, GitHub, virtual environments, Linux CLI, MAMP, VS Code
+Other: Netlify deployment, Splunk (SIEM basics), technical documentation
+
+PROJECTS
+
+Internal Knowledge Assistant — RAG over company documents
+Python, LangChain, Chroma, sentence-transformers, Claude API
+- Built an end-to-end retrieval pipeline: document loading, recursive
+  chunking with overlap, local embedding generation, and persistent
+  vector storage.
+- Ingested a real telecoms client's company profile into 29 indexed
+  chunks; query layer retrieves top-k semantic matches and passes
+  them to Claude as grounded context.
+- Implemented a hallucination guardrail so the system answers only
+  from retrieved documents and explicitly says when the source data
+  does not cover a question — verified against out-of-scope queries.
+- Used local embeddings to keep document data off third-party
+  embedding services and remove per-query embedding cost.
+
+Job Application Agent (in progress)
+Python, Claude API tool calling, Pydantic, FastAPI, n8n
+- Agent loop that reads job postings, extracts structured
+  requirements, compares them against a master CV, and drafts a
+  tailored CV and cover letter per role.
+- Implemented the tool-calling loop from scratch: tool schema
+  definition, dispatch, tool_result handling, and stop_reason-driven
+  termination.
+- Deliberate human-in-the-loop design: the agent stops before
+  submission and presents output for approval rather than
+  auto-applying.
+- Structured extraction validated with Pydantic models to fail at the
+  boundary rather than pass malformed data downstream.
+
+AI Client-Intake Chatbot
+Python, Claude API, Pydantic, Netlify
+- Conversational agent that qualifies inbound web leads, extracts
+  structured project briefs, and routes them by urgency.
+- Deployed as the intake layer for a live freelance web agency.
+
+Support Ticket Triage System
+Python, Claude API
+- Classifies inbound support tickets by category and urgency and
+  returns structured JSON for downstream routing.
+
+M26 Site Tracker — field operations system (client project)
+PHP, MySQL, mobile-first HTML/CSS/JS
+- Multi-role operations platform for a telecoms infrastructure
+  company: technicians log site visits, checklists and photo
+  evidence from mobile; managers review and report.
+- Delivered and signed off across 10+ development phases; in
+  daily production use.
+- Designed the database schema, role-based access control, and
+  mobile-first UI.
+
+Cybersecurity Home Lab
+Ubuntu, Kali Linux, Splunk, Universal Forwarder
+- Built a detection lab: forwarded logs between VMs, simulated
+  failed SSH authentication attempts, and built Splunk search
+  queries and dashboards to surface the activity.
+
+EXPERIENCE
+
+Founder / Developer — EGD Logic Systems, Cape Town
+[start date] – Present
+- Freelance web development agency serving South African small
+  businesses; handled client discovery, scoping, build, deployment
+  and handover end to end.
+- Shipped production websites and internal systems for paying
+  clients, including the M26 Site Tracker platform.
+- Built and deployed an AI intake chatbot to automate lead
+  qualification for the agency itself.
+
+ADDITIONAL
+- Attended Red Hat AI Elevate (2026)
+- Available for remote work; set up for international payments
