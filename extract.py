@@ -15,7 +15,10 @@ from reportlab.platypus import HRFlowable
 import re
 import os
 import uuid
-import json 
+import json
+import hashlib
+import httpx
+from html.parser import HTMLParser
 load_dotenv()
 
 client = Anthropic()
@@ -44,9 +47,94 @@ def save_applications():
     with open(APPLICATIONS_FILE, "w") as f:
         json.dump(applications, f, indent=2)
 
+def job_fingerprint(job_description: str) -> str:
+    # Normalize so slightly different copies of the same posting collide:
+    # drop tracking URLs, collapse whitespace, lowercase, then hash.
+    text = re.sub(r"https?://\S+", "", job_description or "")
+    text = re.sub(r"\s+", " ", text).strip().lower()
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+def find_duplicate(fingerprint: str):
+    # Return the id of an already-processed job with the same fingerprint, else None.
+    for existing_id, existing in applications.items():
+        if existing.get("fingerprint") == fingerprint:
+            return existing_id
+    return None
+
+def backfill_fingerprints():
+    # Give jobs already stored (before fingerprinting existed) a fingerprint,
+    # so we don't re-run the pipeline / re-email about them.
+    changed = False
+    for app_data in applications.values():
+        if "fingerprint" not in app_data and app_data.get("raw_job"):
+            app_data["fingerprint"] = job_fingerprint(app_data["raw_job"])
+            changed = True
+    if changed:
+        save_applications()
+
+backfill_fingerprints()
+
+
+class _TextExtractor(HTMLParser):
+    # Pull the visible text out of an HTML page, skipping script/style/head.
+    def __init__(self):
+        super().__init__()
+        self._skip = 0
+        self.chunks = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "noscript", "head"):
+            self._skip += 1
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript", "head") and self._skip:
+            self._skip -= 1
+
+    def handle_data(self, data):
+        if self._skip == 0:
+            t = data.strip()
+            if t:
+                self.chunks.append(t)
+
+
+def html_to_text(html: str) -> str:
+    parser = _TextExtractor()
+    try:
+        parser.feed(html)
+    except Exception:
+        pass
+    text = "\n".join(parser.chunks)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+JOB_FETCH_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+
+def fetch_job_text(url: str) -> str:
+    # Follow the digest's tracking link to the real job page and return its
+    # visible text. Returns "" on any failure so the caller can skip cleanly.
+    try:
+        with httpx.Client(follow_redirects=True, timeout=20.0, headers=JOB_FETCH_HEADERS) as c:
+            resp = c.get(url)
+            resp.raise_for_status()
+            return html_to_text(resp.text)
+    except Exception as e:
+        print(f"[fetch_job_text] failed for {url}: {e}")
+        return ""
+
+
 class ApplyRequest(BaseModel):
-        job_description:str
-         
+    job_description: str | None = None
+    job_url: str | None = None
+
+
 def run_pipline(job_description: str):
  
     class ParsejobIntake(BaseModel):
@@ -273,13 +361,45 @@ def make_pdf(text: str, filename: str):
 
 @app.post("/apply")
 def apply(request : ApplyRequest):
-    result = run_pipline(request.job_description)
-    result["raw_job"] = request.job_description
+    job_description = (request.job_description or "").strip()
+    source_url = (request.job_url or "").strip()
+
+    # Digest jobs arrive as a link only. Follow it and scrape the description.
+    if len(job_description) < 300 and source_url:
+        job_description = fetch_job_text(source_url)
+
+    # Still nothing usable (fetch failed, or the link wasn't a real job page).
+    # Report duplicate=True so the workflow's If node suppresses the email.
+    if len(job_description) < 300:
+        return {
+            "duplicate": True,
+            "skipped": True,
+            "reason": "no usable job description",
+            "result": None
+        }
+
+    fingerprint = job_fingerprint(job_description)
+
+    # Already processed this job? Skip the expensive Claude pipeline and
+    # tell the caller it's a duplicate so it can suppress the notification.
+    existing_id = find_duplicate(fingerprint)
+    if existing_id is not None:
+        return {
+            "id": existing_id,
+            "duplicate": True,
+            "result": applications[existing_id]
+        }
+
+    result = run_pipline(job_description)
+    result["raw_job"] = job_description
+    result["source_url"] = source_url
+    result["fingerprint"] = fingerprint
     new_id = str(uuid.uuid4())
     applications[new_id] = result
     save_applications()
     return {
          "id" : new_id,
+         "duplicate": False,
          "result" : result
     }
 
